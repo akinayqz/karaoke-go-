@@ -1,0 +1,95 @@
+:root {
+  /* Blue-screen ink and the amber of a lyric as it is sung. */
+  --ground: #15132d;
+  --raised: #221f47;
+  --line: #322f60;
+  --text: #f2edf8;
+  --muted: #a09dc8;
+  --accent: #ffcb5c; /* fills and large type */
+  --accent-text: #ffcb5c; /* small type, which needs more contrast on paper */
+  --alert: #ff8aa0;
+  --veil: rgb(7 6 20 / 0.6);
+  --shadow: rgb(7 6 20 / 0.5);
+
+  --serif: ui-serif, "New York", "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, serif;
+  --sans: system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+
+  color-scheme: dark;
+}
+
+/* The same room with the lights on. Only the remote switches to it. */
+:root[data-theme="light"] {
+  --ground: #f4f0f9;
+  --raised: #fff;
+  --line: #cfc7e2;
+  --text: #15132d;
+  --muted: #625f8c;
+  --accent: #c77700;
+  --accent-text: #8f5200;
+  --alert: #c0304f;
+  --veil: rgb(21 19 45 / 0.32);
+  --shadow: rgb(21 19 45 / 0.18);
+
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--text);
+  font: 400 16px/1.45 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* Text that fills with colour as it is sung. --sung runs from 0 to 1. */
+.wipe {
+  background-image: linear-gradient(90deg, var(--accent) 50%, var(--text) 50%);
+  background-size: 200% 100%;
+  background-position: calc((1 - var(--sung, 0)) * 100%) 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

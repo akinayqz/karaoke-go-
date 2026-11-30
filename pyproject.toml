@@ -1,0 +1,29 @@
+[project]
+name = "karaoke"
+version = "0.1.0"
+description = "Self-hosted karaoke: one screen, any number of remotes"
+requires-python = ">=3.11"
+dependencies = [
+    "starlette>=0.40",
+    "uvicorn>=0.30",
+    "websockets>=12",
+    "httpx>=0.27",
+    "yt-dlp[default]",
+    "segno>=1.6",
+]
+
+[project.optional-dependencies]
+stems = ["demucs>=4.1"]
+
+[project.scripts]
+karaoke = "karaoke.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["karaoke"]
+
+[tool.setuptools.package-data]
+karaoke = ["web/**/*"]

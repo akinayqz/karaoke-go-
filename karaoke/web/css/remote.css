@@ -1,0 +1,648 @@
+/* Two columns, as on a documentation site: the queue is the side panel, the
+   search is the page. The queue button hides or shows the panel. From 48rem up
+   the panel sits beside the page; below that it slides over it. */
+
+:root {
+  --side: 22rem;
+  --bar: 56px;
+  --slide: 0.24s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* Room left in the search bar for the queue button. Registered as a length
+   so it can ease along with the panel. */
+@property --lead {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 78px;
+}
+
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.menu:active,
+.side button:active,
+.main button:active {
+  opacity: 0.55;
+}
+
+@media (hover: hover) {
+  .menu:hover,
+  .theme:hover,
+  .clear:hover,
+  .transport button:hover,
+  .stepper button:hover,
+  .remove:hover,
+  .grip:hover {
+    background: var(--raised);
+  }
+}
+
+/* ── The queue button stays put; the panel slides in under it ───────────── */
+
+.menu {
+  position: fixed;
+  top: calc(6px + env(safe-area-inset-top));
+  left: calc(8px + env(safe-area-inset-left));
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 11px;
+  border-radius: 10px;
+}
+
+.menu svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+.count {
+  color: var(--muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.count:empty {
+  display: none;
+}
+
+/* A song has just joined the queue. */
+.count.is-bumped {
+  animation: bump 0.9s ease-out;
+}
+
+@keyframes bump {
+  0%, 35% { color: var(--accent-text); transform: scale(1.35); }
+  100% { transform: none; }
+}
+
+.side {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  width: min(var(--side), 100vw - 56px);
+  padding-top: calc(var(--bar) + env(safe-area-inset-top));
+  border-right: 1px solid var(--line);
+  background: var(--ground);
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition: transform var(--slide), visibility 0s 0.24s;
+}
+
+[data-queue="open"] .side {
+  transform: none;
+  visibility: visible;
+  transition: transform var(--slide);
+}
+
+.side-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 20px calc(48px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
+}
+
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  background: var(--veil);
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+  transition: opacity 0.24s ease;
+}
+
+.main {
+  min-height: 100vh;
+  min-height: 100dvh;
+  transition: margin-left var(--slide);
+}
+
+@media (max-width: 47.99rem) {
+  [data-queue="open"] .side {
+    box-shadow: 0 0 56px var(--shadow);
+  }
+
+  [data-queue="open"] .veil {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@media (min-width: 48rem) {
+  [data-queue="open"] .main {
+    margin-left: var(--side);
+  }
+
+  /* The button is over the panel now, so the search can start at the edge. */
+  [data-queue="open"] .bar {
+    --lead: 20px;
+  }
+}
+
+/* ── Now playing ────────────────────────────────────────────────────────── */
+
+.title,
+.empty h1 {
+  margin: 0;
+  font: 500 26px/1.24 var(--serif);
+  letter-spacing: -0.005em;
+}
+
+.title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.by,
+.empty p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.status {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.scrub {
+  margin-top: 18px;
+  padding: 12px 0;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.scrub-track {
+  position: relative;
+  height: 2px;
+  background: var(--line);
+}
+
+.scrub-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--sung, 0) * 100%);
+  background: var(--text);
+}
+
+.scrub-fill::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: -5px;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.times {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 30px;
+  margin-top: 6px;
+}
+
+.transport button {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+}
+
+.transport svg {
+  width: 22px;
+  height: 22px;
+}
+
+.transport .toggle {
+  width: 60px;
+  height: 60px;
+}
+
+.transport .toggle svg {
+  width: 34px;
+  height: 34px;
+}
+
+.mix {
+  margin-top: 10px;
+}
+
+.control {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+}
+
+.label {
+  flex: 1;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  margin-right: -12px;
+}
+
+.stepper button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+}
+
+.stepper svg {
+  width: 18px;
+  height: 18px;
+}
+
+.stepper .key-value {
+  width: 48px;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+.key-value.is-shifted {
+  color: var(--accent-text);
+}
+
+/* Five steps of voice, drawn as a level meter. */
+.meter {
+  display: flex;
+  align-items: flex-end;
+}
+
+.meter button {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 30px;
+  height: 44px;
+  padding-bottom: 10px;
+}
+
+.meter i {
+  width: 18px;
+  border-radius: 1.5px;
+  background: var(--line);
+}
+
+.meter button:nth-child(1) i { height: 3px; }
+.meter button:nth-child(2) i { height: 9px; }
+.meter button:nth-child(3) i { height: 15px; }
+.meter button:nth-child(4) i { height: 21px; }
+.meter button:nth-child(5) i { height: 27px; }
+
+.meter button.is-lit i {
+  background: var(--accent);
+}
+
+.vocal-value {
+  width: 52px;
+  text-align: right;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.switch {
+  display: grid;
+  place-items: center end;
+  width: 64px;
+  height: 44px;
+}
+
+.switch i {
+  position: relative;
+  width: 44px;
+  height: 26px;
+  border-radius: 13px;
+  background: var(--line);
+  transition: background 0.15s;
+}
+
+.switch i::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--text);
+  transition: transform 0.15s, background 0.15s;
+}
+
+.switch[aria-checked="true"] i {
+  background: var(--accent);
+}
+
+.switch[aria-checked="true"] i::after {
+  background: var(--ground);
+  transform: translateX(18px);
+}
+
+/* ── Up next ────────────────────────────────────────────────────────────── */
+
+.upnext {
+  margin-top: 22px;
+}
+
+.upnext h2 {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font: 400 13px/1.4 var(--sans);
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 36px 36px;
+  align-items: center;
+  margin: 0 -12px;
+  padding: 8px 4px 8px 12px;
+  border-radius: 10px;
+  background: var(--ground);
+}
+
+.n {
+  color: var(--muted);
+  font: 400 15px var(--serif);
+  font-variant-numeric: tabular-nums;
+}
+
+.name {
+  display: -webkit-box;
+  overflow: hidden;
+  font: 400 16px/1.32 var(--serif);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.row .name {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sub {
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.row .sub {
+  margin-top: 2px;
+}
+
+.len {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row .len.is-working {
+  color: var(--accent-text);
+}
+
+.row .len.is-failed {
+  color: var(--alert);
+}
+
+.retry {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.remove,
+.grip {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 44px;
+  border-radius: 10px;
+  color: var(--muted);
+}
+
+.remove svg,
+.grip svg {
+  width: 18px;
+  height: 18px;
+}
+
+.grip {
+  cursor: grab;
+  touch-action: none;
+}
+
+.queue.is-sorting .row {
+  transition: transform 0.16s ease;
+}
+
+.queue.is-sorting .row.is-dragging {
+  z-index: 2;
+  background: var(--raised);
+  box-shadow: 0 10px 28px var(--shadow);
+  transition: none;
+}
+
+/* ── Search ─────────────────────────────────────────────────────────────── */
+
+/* The side columns hold the queue button and the theme button; the middle
+   one lines the search up with the results below it. */
+.bar {
+  --lead: 78px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(var(--lead), 1fr) minmax(0, 37.5rem) minmax(60px, 1fr);
+  align-items: center;
+  transition: --lead var(--slide);
+  height: calc(var(--bar) + env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
+  background: var(--ground);
+}
+
+.search {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+  transition: border-color 0.15s;
+}
+
+.search:focus-within {
+  border-color: var(--text);
+}
+
+.search-field {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 0;
+  color: var(--muted);
+}
+
+.search-field svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 17px;
+  appearance: none;
+}
+
+.search input::placeholder {
+  color: var(--muted);
+}
+
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.clear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-right: -6px;
+  border-radius: 8px;
+  color: var(--muted);
+}
+
+.clear svg {
+  width: 16px;
+  height: 16px;
+}
+
+.theme {
+  grid-column: 3;
+  justify-self: end;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: calc(8px + env(safe-area-inset-right));
+  border-radius: 10px;
+}
+
+.theme svg {
+  width: 20px;
+  height: 20px;
+}
+
+.finder {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0 20px calc(56px + env(safe-area-inset-bottom));
+}
+
+.sources {
+  display: flex;
+  gap: 26px;
+  padding: 14px 0 6px;
+}
+
+.sources button {
+  padding: 4px 0 6px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.sources button[aria-checked="true"] {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.note {
+  margin: 18px 0 4px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.result {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 10px 0;
+  text-align: left;
+}
+
+.thumb {
+  display: block;
+  width: 96px;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  background: var(--line);
+  object-fit: cover;
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+.mark svg {
+  width: 20px;
+  height: 20px;
+}
+
+.result.is-queued .mark {
+  color: var(--accent-text);
+}

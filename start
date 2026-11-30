@@ -1,0 +1,10 @@
+#!/bin/sh
+# The first run sets up a private Python environment; later runs start straight away.
+set -e
+cd "$(dirname "$0")"
+if [ ! -x .venv/bin/python ]; then
+  python3 -m venv .venv
+  .venv/bin/pip install -q --upgrade pip
+  .venv/bin/pip install -q -e ".[stems]"
+fi
+exec .venv/bin/python -m karaoke "$@"
