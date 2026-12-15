@@ -25,7 +25,8 @@ ol {
 
 .menu:active,
 .side button:active,
-.main button:active {
+.main button:active,
+.chooser button:active {
   opacity: 0.55;
 }
 
@@ -36,8 +37,14 @@ ol {
   .transport button:hover,
   .stepper button:hover,
   .remove:hover,
-  .grip:hover {
+  .grip:hover,
+  .chooser-close:hover {
     background: var(--raised);
+  }
+
+  .lyrics-choose:not(:disabled):hover,
+  .no-lyrics:hover {
+    color: var(--text);
   }
 }
 
@@ -286,14 +293,36 @@ ol {
   height: 18px;
 }
 
-.stepper .key-value {
+.stepper .key-value,
+.stepper .timing-value {
   width: 48px;
   font-size: 17px;
   font-variant-numeric: tabular-nums;
 }
 
-.key-value.is-shifted {
+.stepper .timing-value {
+  width: 60px;
+}
+
+.key-value.is-shifted,
+.timing-value.is-shifted {
   color: var(--accent-text);
+}
+
+/* "Change", "Find": opens the list of lyrics on offer. */
+.lyrics-choose {
+  height: 44px;
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 14px;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 4px;
+}
+
+.lyrics-choose:disabled {
+  cursor: default;
+  text-decoration: none;
 }
 
 /* Five steps of voice, drawn as a level meter. */
@@ -369,6 +398,105 @@ ol {
 .switch[aria-checked="true"] i::after {
   background: var(--ground);
   transform: translateX(18px);
+}
+
+/* ── Choosing lyrics ────────────────────────────────────────────────────── */
+
+.chooser {
+  width: min(34rem, 100vw - 24px);
+  max-height: min(42rem, 100dvh - 48px);
+  padding: 0 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--ground);
+  color: var(--text);
+  box-shadow: 0 24px 80px var(--shadow);
+}
+
+.chooser[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.chooser::backdrop {
+  background: var(--veil);
+}
+
+.chooser header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 10px;
+}
+
+.chooser h2 {
+  margin: 0;
+  font: 500 20px/1.3 var(--serif);
+}
+
+.chooser-close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -12px;
+  border-radius: 10px;
+}
+
+.chooser-close svg {
+  width: 20px;
+  height: 20px;
+}
+
+.chooser-note {
+  margin: 16px 0 4px;
+}
+
+.choices {
+  flex: 1;
+  min-height: 0;
+  margin: 6px -20px 0;
+  padding: 0 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 10px 0;
+  text-align: left;
+}
+
+.choice .name {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.choice .from {
+  flex: none;
+  margin-left: auto;
+}
+
+.choice .mark {
+  color: var(--accent-text);
+}
+
+.choice.is-loading {
+  opacity: 0.5;
+}
+
+.no-lyrics {
+  flex: none;
+  padding: 14px 0 18px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 14px;
+  text-align: left;
 }
 
 /* ── Up next ────────────────────────────────────────────────────────────── */

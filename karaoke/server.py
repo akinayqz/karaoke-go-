@@ -20,6 +20,7 @@ from starlette.routing import Mount, Route, WebSocketRoute
 from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
+from .lyrics import Lyrics, LyricsError, guess
 from .media import Library, Song
 from .share import relayed
 from .sources import Search, SearchError, valid_id
@@ -45,6 +46,7 @@ class Room:
         self.clients: dict[WebSocket, str] = {}
         self.downloads = asyncio.Event()
         self.splits = asyncio.Event()
+        self.lookups = asyncio.Event()
         self._flush: asyncio.TimerHandle | None = None
         self._sending = asyncio.Lock()
         self._saved = ""
@@ -139,6 +141,7 @@ class Room:
         self.duration = song.duration if song else 0.0
         self.downloads.set()
         self.splits.set()
+        self.lookups.set()
         self.changed()
 
     def start(self) -> None:
@@ -163,6 +166,7 @@ class Room:
         else:
             self.downloads.set()
             self.splits.set()
+            self.lookups.set()
             self.changed()
 
     async def handle(self, role: str, m: dict) -> None:
@@ -178,12 +182,14 @@ class Room:
                 self.queue.remove(entry)
                 self.queue.insert(max(0, min(len(self.queue), m["to"])), entry)
                 self.downloads.set()
+                self.lookups.set()
                 self.changed()
         elif kind == "retry":
             song = self.library.songs.get(str(m.get("song")))
             if song and song.status == "error":
                 song.status, song.error = "pending", ""
                 self.downloads.set()
+                self.lookups.set()
                 self.start()
                 self.changed()
         elif kind == "skip":
@@ -213,6 +219,12 @@ class Room:
             if isinstance(m.get("value"), bool):
                 self.comments = m["value"]
                 self.changed()
+        elif kind == "lyrics":
+            # Shown or not, and shifted how far: both belong to the song and are kept with it.
+            song = self.library.songs.get(str(m.get("song")))
+            show = m.get("show") if isinstance(m.get("show"), bool) else None
+            if song and song.lyrics == "ready":
+                self.library.set_lyrics(song, show=show, offset=_number(m.get("offset")))
         elif role == "display" and self.current and m.get("id") == self.current["id"]:
             if kind == "tick":
                 position, duration = _number(m.get("position")), _number(m.get("duration"))
@@ -261,6 +273,16 @@ class Room:
                 await self.splits.wait()
                 continue
             await self.library.split(song)
+            self.lookups.set()
+
+    async def lyric_loop(self) -> None:
+        while True:
+            song = self._next(lambda s: s.status != "error" and (s.lyrics == "missing" or s.recheck))
+            if song is None:
+                self.lookups.clear()
+                await self.lookups.wait()
+                continue
+            await self.library.find_lyrics(song)
 
 
 def _number(value) -> float | None:
@@ -303,8 +325,9 @@ def create_app(data: Path, remote_url: str, *, max_height: int = 1080,
                cookies_from_browser: str | None = None, stems: bool = True) -> Starlette:
     data.mkdir(parents=True, exist_ok=True)
     finder = Search()
+    words = Lyrics()
     library = Library(data / "media", max_height=max_height, cookies_from_browser=cookies_from_browser,
-                      stems=stems, comments=finder.bullet_comments)
+                      stems=stems, comments=finder.bullet_comments, lyrics=words)
 
     @contextlib.asynccontextmanager
     async def lifespan(app: Starlette):
@@ -312,7 +335,8 @@ def create_app(data: Path, remote_url: str, *, max_height: int = 1080,
         room.start()
         room.downloads.set()
         room.splits.set()
-        workers = [asyncio.create_task(_guard(room.download_loop)), asyncio.create_task(_guard(room.split_loop))]
+        room.lookups.set()
+        workers = [asyncio.create_task(_guard(loop)) for loop in (room.download_loop, room.split_loop, room.lyric_loop)]
         try:
             yield
         finally:
@@ -320,6 +344,7 @@ def create_app(data: Path, remote_url: str, *, max_height: int = 1080,
                 worker.cancel()
             await asyncio.gather(*workers, return_exceptions=True)
             await finder.close()
+            await words.close()
 
     async def page(request: Request) -> Response:
         display = request.url.path.rstrip("/") == "/display"
@@ -337,6 +362,40 @@ def create_app(data: Path, remote_url: str, *, max_height: int = 1080,
 
     async def saved(request: Request) -> Response:
         return JSONResponse({"results": [song.public() for song in library.saved()[:300]]})
+
+    async def lyrics(request: Request) -> Response:
+        """GET: the lyrics on offer for a song. POST: use one of them, or none."""
+        failed = lambda message, status: JSONResponse({"error": message}, status_code=status)  # noqa: E731
+        if request.method == "GET":
+            song = library.songs.get(request.query_params.get("song", ""))
+            if not song:
+                return failed("That song is not saved here.", 404)
+            text = request.query_params.get("q", "").strip()
+            try:
+                results = await words.candidates(song.title, song.uploader, song.duration, text)
+            except LyricsError as error:
+                return failed(f"{error}.", 502)
+            return JSONResponse({"query": text or guess(song.title), "results": results})
+
+        origin = request.headers.get("origin")
+        if origin and urlparse(origin).netloc != request.headers.get("host"):
+            return failed("Not from this page.", 403)
+        try:
+            choice = await request.json()
+        except ValueError:
+            choice = None
+        song = library.songs.get(str(choice.get("song"))) if isinstance(choice, dict) else None
+        if not song:
+            return failed("That song is not saved here.", 404)
+        if choice.get("source") is None:
+            library.clear_lyrics(song)
+            return JSONResponse({})
+        try:
+            await library.pick_lyrics(song, str(choice.get("source")), str(choice.get("id")),
+                                      str(choice.get("name") or "")[:200], str(choice.get("artist") or "")[:200])
+        except LyricsError as error:
+            return failed(f"{error}.", 502)
+        return JSONResponse({})
 
     async def qr(request: Request) -> Response:
         out = io.BytesIO()
@@ -375,6 +434,7 @@ def create_app(data: Path, remote_url: str, *, max_height: int = 1080,
             Route("/display", page),
             Route("/api/search", search),
             Route("/api/saved", saved),
+            Route("/api/lyrics", lyrics, methods=["GET", "POST"]),
             Route("/qr.svg", qr),
             WebSocketRoute("/ws", socket),
             Mount("/media", Media(directory=library.root)),

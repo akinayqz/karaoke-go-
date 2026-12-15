@@ -45,6 +45,7 @@ menu.addEventListener('click', () => {
 $('.veil').addEventListener('click', () => showQueue(false));
 
 document.addEventListener('keydown', (event) => {
+  if (document.querySelector('dialog[open]')) return; // Escape belongs to the dialog on top
   if (event.key === 'Escape' && queueOpen() && !wide.matches) {
     showQueue(false);
     menu.focus();

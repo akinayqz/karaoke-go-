@@ -74,6 +74,79 @@ html,
   }
 }
 
+/* ── Lyrics: two rows, as on a karaoke screen ───────────────────────────── */
+
+@property --fill {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+.lyrics {
+  position: fixed;
+  inset: auto 0 5.5vh;
+  width: min(88vw, 165vh);
+  margin: 0 auto;
+  font: 700 clamp(24px, 6.4vh, 124px) / 1.34 var(--serif);
+  pointer-events: none;
+  transition: opacity 0.5s ease;
+}
+
+/* The title card has the same corner; lyrics wait until it has gone. */
+.show-card .lyrics,
+.is-blank .lyrics {
+  opacity: 0;
+}
+
+.lyrics .line {
+  position: relative;
+  margin: 0;
+  white-space: nowrap;
+  opacity: 0;
+  /* The words are a clipped background, which a text shadow would show through. */
+  filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 0 1.5px #000) drop-shadow(0 0.06em 0.16em rgb(0 0 0 / 0.7));
+  transition: opacity 0.4s ease;
+}
+
+.lyrics .line + .line {
+  text-align: right;
+}
+
+.lyrics .line.is-shown {
+  opacity: 0.8;
+}
+
+.lyrics .line.is-shown.is-sung {
+  opacity: 1;
+}
+
+.lyrics span {
+  background-image: linear-gradient(90deg, var(--accent) var(--fill), var(--text) var(--fill));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  white-space: pre;
+}
+
+/* Timed by the line only: the whole line takes its colour as it starts. */
+.lyrics .is-whole span {
+  transition: --fill 0.3s linear;
+}
+
+/* Counting in after a pause: three dots over the first word, one fewer each second. */
+.lyrics .line::before {
+  position: absolute;
+  bottom: 100%;
+  left: 0.05em;
+  color: var(--accent);
+  font: 400 0.34em / 1.6 var(--sans);
+  letter-spacing: 0.5em;
+}
+
+.lyrics .line[data-count="3"]::before { content: "●●●"; }
+.lyrics .line[data-count="2"]::before { content: "●●"; }
+.lyrics .line[data-count="1"]::before { content: "●"; }
+
 /* ── Waiting for the first song ─────────────────────────────────────────── */
 
 .idle {
@@ -205,6 +278,14 @@ html,
   font: 500 1em var(--serif);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Lyrics need the bottom of the screen, so the note moves to the top. */
+.has-lyrics .next {
+  top: 5vh;
+  right: auto;
+  bottom: auto;
+  left: 4vw;
 }
 
 /* ── Key and vocal changes, confirmed in the corner ─────────────────────── */

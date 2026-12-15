@@ -31,6 +31,12 @@ export function keyName(semitones) {
   return semitones > 0 ? `+${semitones}` : semitones < 0 ? `−${-semitones}` : '0';
 }
 
+// How far the lyrics are moved, in seconds: "+0.4", "−1.2", "0".
+export function shiftName(seconds) {
+  const size = Math.abs(seconds).toFixed(1);
+  return size === '0.0' ? '0' : `${seconds > 0 ? '+' : '−'}${size}`;
+}
+
 export function vocalName(level) {
   return level > 0 ? `${Math.round(level * 100)}%` : 'Off';
 }

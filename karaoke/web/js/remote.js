@@ -1,4 +1,4 @@
-import { connect, clock, keyName, vocalName } from './sync.js';
+import { connect, clock, keyName, shiftName, vocalName } from './sync.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -13,6 +13,10 @@ const resultList = $('.results');
 const queueList = $('.queue');
 const playing = $('.playing');
 const scrub = $('.scrub');
+const chooser = $('.chooser');
+const chooserInput = $('.chooser-search input');
+const chooserNote = $('.chooser-note');
+const choiceList = $('.choices');
 
 const stroke = (path) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
@@ -24,6 +28,7 @@ const ICONS = {
 };
 
 const KEY_RANGE = 6;
+const TIMING_STEP = 0.2; // seconds the lyrics move per press
 
 let state = null;
 let anchor = { position: 0, duration: 0, at: 0 }; // last position heard from the display
@@ -129,9 +134,22 @@ function renderStage() {
   }
   setText($('.vocal-value'), vocalName(state.vocal));
 
+  // Lyrics belong to the song: found for it, switched and timed for it.
+  const lyrics = song.lyrics || { state: 'none' };
+  const hasLyrics = lyrics.state === 'ready';
+  const choose = $('.lyrics-choose');
+  setText(choose, hasLyrics ? 'Change' : lyrics.state === 'missing' ? 'Looking…' : 'Find');
+  choose.disabled = lyrics.state === 'missing';
+  $('.lyrics-switch').hidden = !hasLyrics;
+  $('.lyrics-switch').setAttribute('aria-checked', String(hasLyrics && lyrics.show));
+  $('.timing-control').hidden = !(hasLyrics && lyrics.show);
+  const timing = $('.timing-value');
+  setText(timing, shiftName(lyrics.offset || 0));
+  timing.classList.toggle('is-shifted', shiftName(lyrics.offset || 0) !== '0');
+
   // Only Bilibili songs have bullet comments.
   $('.comments-control').hidden = !song.comments;
-  $('.switch').setAttribute('aria-checked', String(state.comments));
+  $('.comments-control .switch').setAttribute('aria-checked', String(state.comments));
 }
 
 let shownSecond = -1;
@@ -215,9 +233,142 @@ for (const button of $$('.meter button')) {
   button.addEventListener('click', () => set({ vocal: value }, { type: 'vocal', value }));
 }
 
-$('.switch').addEventListener('click', () => {
+$('.comments-control .switch').addEventListener('click', () => {
   const value = !state.comments;
   set({ comments: value }, { type: 'comments', value });
+});
+
+// ── lyrics ──────────────────────────────────────────────────────────────────
+
+const playingSong = () => state?.current && state.songs[state.current.song];
+
+function setLyrics(change) {
+  const song = playingSong();
+  if (song?.lyrics?.state !== 'ready') return;
+  Object.assign(song.lyrics, change);
+  renderStage();
+  room.send({ type: 'lyrics', song: song.key, ...change });
+}
+
+const moveLyrics = (by) => {
+  const offset = playingSong()?.lyrics?.offset || 0;
+  setLyrics({ offset: Math.round((offset + by) * 100) / 100 });
+};
+
+// A press moves the lyrics one step; holding keeps them moving.
+function repeating(button, action) {
+  let timer = 0;
+  const stop = () => {
+    clearTimeout(timer);
+    clearInterval(timer);
+  };
+  button.addEventListener('pointerdown', (event) => {
+    if (event.button) return;
+    action();
+    stop();
+    timer = setTimeout(() => {
+      timer = setInterval(action, 90);
+    }, 420);
+  });
+  for (const end of ['pointerup', 'pointerleave', 'pointercancel']) button.addEventListener(end, stop);
+  button.addEventListener('click', (event) => {
+    if (event.detail === 0) action(); // from the keyboard
+  });
+}
+
+$('.lyrics-switch').addEventListener('click', () => setLyrics({ show: !playingSong().lyrics.show }));
+repeating($('.timing-down'), () => moveLyrics(-TIMING_STEP));
+repeating($('.timing-up'), () => moveLyrics(TIMING_STEP));
+$('.timing-value').addEventListener('click', () => setLyrics({ offset: 0 }));
+
+// The chooser lists every set of lyrics the sources offer for the song.
+let choosingFor = null;
+let lookups = 0;
+
+function noteChoices(text = '') {
+  chooserNote.hidden = !text;
+  chooserNote.textContent = text;
+}
+
+async function findLyrics(query = '') {
+  const mine = ++lookups;
+  choiceList.replaceChildren();
+  noteChoices('Searching…');
+  let results = [];
+  let message = '';
+  try {
+    const response = await fetch(`/api/lyrics?song=${encodeURIComponent(choosingFor.key)}&q=${encodeURIComponent(query)}`);
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error);
+    if (mine !== lookups) return;
+    if (!query) chooserInput.value = body.query;
+    results = body.results;
+    if (!results.length) message = 'No lyrics found. Try the song’s name and the singer.';
+  } catch (error) {
+    message = error.message || 'Search failed. Check the connection and try again.';
+  }
+  if (mine !== lookups) return;
+  noteChoices(message);
+  const inUse = choosingFor.lyrics?.key;
+  choiceList.replaceChildren(...results.map((choice) => {
+    const row = document.createElement('li');
+    row.innerHTML =
+      '<button type="button" class="choice"><span class="what"><span class="name"></span>' +
+      '<span class="sub"><span class="len"></span><span class="who"></span><span class="from"></span></span></span><span class="mark"></span></button>';
+    $('.name', row).textContent = choice.name;
+    $('.len', row).textContent = clock(choice.duration);
+    $('.who', row).textContent = choice.artist;
+    $('.from', row).textContent = choice.source === 'netease' ? 'NetEase' : 'LRCLIB';
+    if (`${choice.source}:${choice.id}` === inUse) {
+      $('.mark', row).innerHTML = ICONS.check;
+      $('.choice', row).setAttribute('aria-current', 'true');
+    }
+    $('.choice', row).addEventListener('click', (event) => useLyrics(choice, event.currentTarget));
+    return row;
+  }));
+}
+
+async function useLyrics(choice, button) {
+  const mine = ++lookups;
+  button?.classList.add('is-loading');
+  noteChoices('');
+  let message = '';
+  try {
+    const response = await fetch('/api/lyrics', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ song: choosingFor.key, ...choice }),
+    });
+    if (!response.ok) message = (await response.json()).error;
+  } catch {
+    message = 'That did not go through. Check the connection and try again.';
+  }
+  if (mine !== lookups) return;
+  button?.classList.remove('is-loading');
+  if (message) noteChoices(message);
+  else chooser.close();
+}
+
+$('.lyrics-choose').addEventListener('click', () => {
+  choosingFor = playingSong();
+  if (!choosingFor) return;
+  chooserInput.value = '';
+  chooser.showModal();
+  findLyrics();
+});
+$('.chooser-search').addEventListener('submit', (event) => {
+  event.preventDefault();
+  chooserInput.blur();
+  findLyrics(chooserInput.value.trim());
+});
+$('.no-lyrics').addEventListener('click', () => useLyrics({ source: null }));
+$('.chooser-close').addEventListener('click', () => chooser.close());
+chooser.addEventListener('click', (event) => {
+  if (event.target === chooser) chooser.close(); // a tap outside the box
+});
+chooser.addEventListener('close', () => {
+  lookups++;
+  choosingFor = null;
 });
 
 // ── up next ─────────────────────────────────────────────────────────────────

@@ -8,13 +8,15 @@ import json
 import os
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Awaitable, Callable
 
 import httpx
 from yt_dlp import YoutubeDL
 
+from .align import choose, voice
+from .lyrics import Lyrics, subtitled
 from .sources import USER_AGENT, safe_thumb, valid_id, watch_url
 
 CONNECTIONS = 8
@@ -46,6 +48,9 @@ class Song:
     stems: str = "none"  # none | pending | splitting | ready | error
     stems_progress: float = 0.0
     comments: str = "none"  # bullet comments: none | missing | ready | empty
+    lyrics: str = "none"  # timed lyrics: none | missing | ready | empty
+    lyrics_info: dict = field(default_factory=dict)  # which lyrics, whether shown, how far shifted
+    recheck: bool = False  # lyrics were chosen before the vocals could be heard
     has_thumb: bool = False
 
     @property
@@ -67,14 +72,17 @@ class Song:
             "stems": self.stems,
             "stemsProgress": round(self.stems_progress, 2),
             "comments": self.comments == "ready",
+            "lyrics": {"state": self.lyrics, **self.lyrics_info},
         }
 
 
 class Library:
     def __init__(self, root: Path, *, max_height: int = 1080, cookies_from_browser: str | None = None,
-                 stems: bool = True, comments: Callable[[str], Awaitable[list]] | None = None) -> None:
+                 stems: bool = True, comments: Callable[[str], Awaitable[list]] | None = None,
+                 lyrics: Lyrics | None = None) -> None:
         self.root = root
         self.comment_source = comments
+        self.lyric_source = lyrics
         self.max_height = max_height
         self.cookies_from_browser = cookies_from_browser
         self.can_split = stems and importlib.util.find_spec("demucs") is not None
@@ -117,6 +125,7 @@ class Library:
             song.comments = "missing"
         else:
             song.comments = "ready" if saved.stat().st_size > 2 else "empty"
+        self._read_lyrics(song)
 
     def _write_meta(self, song: Song) -> None:
         folder = self.folder(song)
@@ -308,6 +317,97 @@ class Library:
         song.comments = "ready" if comments else "empty"
         self.on_change()
 
+    # ── lyrics ───────────────────────────────────────────────────────────────
+
+    def _saved_lyrics(self, song: Song) -> dict | None:
+        try:
+            saved = json.loads((self.folder(song) / "lyrics.json").read_text("utf-8"))
+        except (OSError, ValueError):
+            return None
+        return saved if isinstance(saved, dict) else None
+
+    def _read_lyrics(self, song: Song) -> None:
+        saved = self._saved_lyrics(song)
+        song.lyrics_info, song.recheck = {}, False
+        if saved is None:
+            song.lyrics = "missing" if self.lyric_source else "none"
+            return
+        song.lyrics = "ready" if saved.get("lines") else "empty"
+        if song.lyrics == "ready":
+            song.lyrics_info = {
+                "key": f"{saved.get('source')}:{saved.get('id')}",
+                "name": str(saved.get("name") or ""), "artist": str(saved.get("artist") or ""),
+                "show": saved.get("show") is not False, "offset": float(saved.get("offset") or 0),
+            }
+        song.recheck = bool(self.lyric_source and saved.get("by") != "hand" and not saved.get("checked")
+                            and (self.folder(song) / "vocals.m4a").exists())
+
+    def _write_lyrics(self, song: Song, lyrics: dict) -> None:
+        folder = self.folder(song)
+        tmp = folder / ".lyrics.tmp"
+        tmp.write_text(json.dumps(lyrics, ensure_ascii=False, separators=(",", ":")), "utf-8")
+        tmp.replace(folder / "lyrics.json")
+        self._read_lyrics(song)
+        self.on_change()
+
+    async def _voice(self, song: Song):
+        """The song's vocal track as a loudness curve, when there is one that can be gone by."""
+        vocals = self.folder(song) / "vocals.m4a"
+        return await asyncio.to_thread(voice, vocals) if vocals.exists() else None
+
+    async def find_lyrics(self, song: Song) -> None:
+        """Look the lyrics up and, where the vocals can be heard, choose and place them by the voice.
+
+        Tried once per run, and again once the vocals have been split off.
+        """
+        song.recheck = False
+        try:
+            await self._find_lyrics(song)
+        except Exception as error:
+            if song.lyrics == "missing":
+                song.lyrics = "none"
+                self.on_change()
+            print(f"  ! no lyrics for {song.title or song.key}: {_brief(error)}", file=sys.stderr)
+
+    async def _find_lyrics(self, song: Song) -> None:
+        options = await self.lyric_source.options(song.title, song.uploader, song.duration)
+        checked = (self.folder(song) / "vocals.m4a").exists()  # else looked at again once they are split off
+        heard = await self._voice(song) if checked else None
+        before = self._saved_lyrics(song) or {}
+        if before.get("by") == "hand":
+            return  # chosen by hand in the meantime
+        if heard is None:
+            chosen, offset = next((option for option in options if option["sure"]), None), 0.0
+        else:
+            chosen, offset = await asyncio.to_thread(choose, heard, options)
+        self._write_lyrics(song, {
+            **({key: chosen[key] for key in ("source", "id", "name", "artist")} if chosen else {}),
+            "by": "auto", "checked": checked,
+            "show": before["show"] if isinstance(before.get("show"), bool) else not subtitled(song.title),
+            "offset": offset, "lines": chosen["lines"] if chosen else [],
+        })
+
+    async def pick_lyrics(self, song: Song, source: str, id: str, name: str, artist: str) -> None:
+        """Use the lyrics someone chose. Raises LyricsError when they cannot be had."""
+        lyrics = await self.lyric_source.load(source, id, name, artist, song.title)
+        heard = await self._voice(song)
+        offset = (await asyncio.to_thread(choose, heard, [lyrics]))[1] if heard is not None else 0.0
+        self._write_lyrics(song, {**lyrics, "by": "hand", "checked": True, "show": True, "offset": offset})
+
+    def clear_lyrics(self, song: Song) -> None:
+        self._write_lyrics(song, {"by": "hand", "checked": True, "lines": []})
+
+    def set_lyrics(self, song: Song, show: bool | None = None, offset: float | None = None) -> None:
+        saved = self._saved_lyrics(song)
+        if not saved or not saved.get("lines"):
+            return
+        if show is not None:
+            saved["show"] = show
+        if offset is not None:
+            saved["offset"] = round(max(-600.0, min(600.0, offset)), 2)
+            saved["by"] = "hand"  # timing set by hand is not second-guessed
+        self._write_lyrics(song, saved)
+
     # ── vocal separation ─────────────────────────────────────────────────────
 
     async def split(self, song: Song) -> None:
@@ -338,6 +438,7 @@ class Library:
         song.stems = "ready" if done else "error"
         if done:
             log.unlink(missing_ok=True)
+            self._read_lyrics(song)  # lyrics chosen blind can now be set against the voice
         else:
             print(f"  ! could not split vocals for {song.title or song.key} (see {log})", file=sys.stderr)
         self.on_change()

@@ -1,12 +1,14 @@
-import { connect, keyName, vocalName } from './sync.js';
+import { connect, keyName, shiftName, vocalName } from './sync.js';
 import { Engine } from './engine.js';
 import { Bullets } from './bullets.js';
+import { Lyrics } from './lyrics.js';
 
 const $ = (selector) => document.querySelector(selector);
 const body = document.body;
 const video = $('#video');
 const engine = new Engine();
 const bullets = new Bullets($('.bullets'));
+const lyrics = new Lyrics($('.lyrics'));
 
 let state = null;
 let unlocked = false; // the browser has allowed sound
@@ -16,6 +18,7 @@ let finished = false; // it ran to the end; waiting for the room to move on
 let ticket = 0;
 let upgrade = null; // entry whose separated vocals are being (or failed to be) swapped in
 let bulletsFor = null; // entry whose bullet comments are loaded or loading
+let lyricsFor = null; // entry and lyrics that are loaded or loading
 let cardTimer = 0;
 let toastTimer = 0;
 
@@ -54,6 +57,7 @@ function sync() {
       else if (!finished) engine.play();
       if (song.stems === 'ready' && engine.mode === 'mix' && upgrade !== entry.id) swapInStems(entry, song);
       syncBullets(entry, song);
+      syncLyrics(entry, song);
     }
   }
   paint();
@@ -67,6 +71,7 @@ function unload() {
   finished = false;
   bulletsFor = null;
   bullets.clear();
+  dropLyrics();
   engine.reset();
   pace(0);
   video.pause();
@@ -134,6 +139,29 @@ function syncBullets(entry, song) {
     .catch(() => {});
 }
 
+function syncLyrics(entry, song) {
+  const chosen = song.lyrics;
+  if (chosen?.state !== 'ready' || !chosen.show) return dropLyrics();
+  lyrics.offset = chosen.offset;
+  const wanted = `${entry.id} ${chosen.key}`;
+  if (lyricsFor === wanted) return;
+  lyricsFor = wanted;
+  fetch(mediaOf(song, 'lyrics.json'), { cache: 'no-cache' })
+    .then((response) => (response.ok ? response.json() : {}))
+    .then((saved) => {
+      if (lyricsFor !== wanted) return;
+      lyrics.load(saved.lines || []);
+      body.classList.add('has-lyrics');
+    })
+    .catch(() => {});
+}
+
+function dropLyrics() {
+  if (lyricsFor) lyrics.clear();
+  lyricsFor = null;
+  body.classList.remove('has-lyrics');
+}
+
 engine.onended = () => {
   finished = true;
   if (loaded) room.send({ type: 'ended', id: loaded });
@@ -189,7 +217,10 @@ setInterval(report, 1000);
 
 function frame() {
   requestAnimationFrame(frame);
-  if (ready) bullets.tick(engine.position - engine.latency, engine.playing);
+  if (!ready) return;
+  const heard = engine.position - engine.latency;
+  bullets.tick(heard, engine.playing);
+  lyrics.tick(heard);
 }
 requestAnimationFrame(frame);
 
@@ -245,6 +276,13 @@ function announce(before, after) {
   if (before.key !== after.key) toast(`Key ${keyName(after.key)}`);
   else if (before.vocal !== after.vocal) toast(`Vocals ${vocalName(after.vocal)}`);
   else if (before.comments !== after.comments) toast(`Bullet comments ${after.comments ? 'on' : 'off'}`);
+  else {
+    const was = before.songs[before.current.song]?.lyrics;
+    const now = after.songs[after.current.song].lyrics;
+    if (was?.state !== 'ready' || now?.state !== 'ready' || was.key !== now.key) return;
+    if (was.show !== now.show) toast(`Lyrics ${now.show ? 'on' : 'off'}`);
+    else if (was.offset !== now.offset) toast(`Lyrics ${shiftName(now.offset)} s`);
+  }
 }
 
 function toast(text) {

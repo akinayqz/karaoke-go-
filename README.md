@@ -29,6 +29,9 @@ The queue is a panel on the left, with the playing song and its controls at the 
 
 - **Key** shifts the pitch up or down by up to 6 semitones, live. It resets for each song.
 - **Vocals** sets how much of the original voice is left: 100%, 75%, 50%, 25% or Off. It stays set between songs.
+- **Lyrics** shows the words along the bottom of the picture, two lines at a time, filling with colour as they are sung. They are looked up when a song is queued. The switch and the timing belong to the song and are remembered with it; lyrics start switched off for videos whose title says they carry their own (KTV, karaoke, lyrics, 字幕).
+  - **Change** or **Find** lists every set of lyrics on offer for the song, and takes a search of your own. Pick one, or "No lyrics".
+  - **Lyric timing** moves the lyrics earlier or later, 0.2 s a press; hold to keep going. The number in the middle resets it.
 - **Bullet comments** scrolls Bilibili's viewer comments across the top of the picture. The switch appears for Bilibili songs that have any, and is off until you turn it on.
 
 ## Options
@@ -68,9 +71,12 @@ Each song is fetched once into `data/media/<site>/<id>/` and replayed from disk:
 | `audio.m4a` | the original soundtrack |
 | `instrumental.m4a`, `vocals.m4a` | the soundtrack split in two by Demucs, a few seconds after download |
 | `comments.json` | Bilibili only: the bullet comments Bilibili serves for the video when it is fetched (not its full history), as `[seconds, colour, text]` |
+| `lyrics.json` | timed lyrics, where any were found: which ones, whether they are shown, how far they are shifted, and the lines as `[start, end, text]`, plus `[start, length, word]` for each word where the source times them |
 | `meta.json`, `thumb.jpg` | title, uploader, thumbnail |
 
 The display decodes the audio itself and the video follows the audio clock. The vocal level is the volume of `vocals.m4a`. Until the split is ready, a centre-channel cut stands in; it is rougher, and does nothing on mono recordings. Key change is a time-domain pitch shifter (`karaoke/web/js/pitch.js`). At `localhost` it runs on the browser's audio thread. At any other address browsers do not allow that, so it runs on the page instead, which adds a little delay that the picture is shifted to match.
+
+Lyrics come from [LRCLIB](https://lrclib.net) and NetEase Cloud Music. A video's title is rarely just the song's name, so what the two return is checked against it: the song's name has to appear in the title, and the singer or the length has to agree. Once the vocals are split off, the likeliest few are slid along the vocal track to where lines and singing agree best. The best-fitting set is used and shifted to that point, which takes care of videos that open with a few seconds of their own; if none fits, the song is left without lyrics rather than shown the wrong ones. Without the vocal separator, the choice goes by title, singer and length alone. Lyrics you choose or time by hand are left as you set them.
 
 Searches drop anything shorter than 30 seconds or longer than 20 minutes.
 
@@ -81,10 +87,13 @@ karaoke/
   cli.py        start-up and flags
   server.py     the room: queue, playback state, WebSocket, routes
   sources.py    Bilibili and YouTube search, Bilibili bullet comments
+  lyrics.py     lyric lookup: reading titles, the two sources, tidying lyric files
+  align.py      placing lyrics against the vocal track
   share.py      the public link (Cloudflare quick tunnel)
   media.py      download, cache, vocal separation jobs
   stems.py      the Demucs worker (its own process)
   web/          the two pages, no build step
 tests/
   pitch.test.mjs  numeric checks for the key changer: node tests/pitch.test.mjs
+  lyrics_test.py  reading titles and lyric files: .venv/bin/python tests/lyrics_test.py
 ```

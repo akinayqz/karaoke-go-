@@ -67,6 +67,23 @@
               </div>
               <output class="vocal-value">100%</output>
             </div>
+            <div class="control lyrics-control">
+              <span class="label" id="lyrics-label">Lyrics</span>
+              <button type="button" class="lyrics-choose"></button>
+              <button type="button" class="switch lyrics-switch" role="switch" aria-checked="false" aria-labelledby="lyrics-label" hidden><i></i></button>
+            </div>
+            <div class="control timing-control" hidden>
+              <span class="label" id="timing-label">Lyric timing</span>
+              <div class="stepper" role="group" aria-labelledby="timing-label">
+                <button type="button" class="timing-down" aria-label="Lyrics earlier">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg>
+                </button>
+                <button type="button" class="timing-value" aria-label="Back to the lyrics’ own timing">0</button>
+                <button type="button" class="timing-up" aria-label="Lyrics later">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg>
+                </button>
+              </div>
+            </div>
             <div class="control comments-control" hidden>
               <span class="label" id="comments-label">Bullet comments</span>
               <button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="comments-label"><i></i></button>
@@ -113,6 +130,24 @@
       <ul class="results"></ul>
     </section>
   </main>
+
+  <dialog class="chooser" aria-labelledby="chooser-title">
+    <header>
+      <h2 id="chooser-title">Lyrics</h2>
+      <button type="button" class="chooser-close" aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>
+      </button>
+    </header>
+    <form class="search chooser-search" role="search">
+      <label class="search-field">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+        <input type="search" name="q" placeholder="Song and singer" aria-label="Search lyrics" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+      </label>
+    </form>
+    <p class="note chooser-note" role="status" hidden></p>
+    <ul class="choices"></ul>
+    <button type="button" class="no-lyrics">No lyrics for this song</button>
+  </dialog>
 
   <script type="module" src="/static/js/shell.js"></script>
   <script type="module" src="/static/js/remote.js"></script>
